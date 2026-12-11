@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>लोकेशन शेयर करो</title>
+</head>
+<body>
+  <h2>अपनी लाइव लोकेशन शेयर करो</h2>
+  <button id="start">शेयर शुरू करो</button>
+  <button id="stop" style="display:none">शेयर बंद करो</button>
+  <p id="status"></p>
+  <p>दोस्त को ये लिंक भेजो: <a id="link" href="#"></a></p>
+
+<script>
+let shareId = null;
+let watchId = null;
+
+document.getElementById('start').onclick = () => {
+  navigator.geolocation.getCurrentPosition(async (p) => {
+    const r = await fetch('/api/share', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ homeLat: p.coords.latitude, homeLng: p.coords.longitude })
+    });
+    const data = await r.json();
+    shareId = data.id;
+
+    const url = location.origin + '/t/' + shareId;
+    const a = document.getElementById('link');
+    a.href = url; a.textContent = url;
+
+    watchId = navigator.geolocation.watchPosition(async (pos) => {
+      await fetch('/api/share/' + shareId + '/update', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lat: pos.coords.latitude, lng: pos.coords.longitude })
+      });
+      document.getElementById('status').textContent = 'लोकेशन भेज रहा हूँ...';
+    }, (e) => {
+      document.getElementById('status').textContent = 'लोकेशन नहीं मिली: ' + e.message;
+    }, { enableHighAccuracy: true, maximumAge: 5000 });
+
+    document.getElementById('start').style.display = 'none';
+    document.getElementById('stop').style.display = 'inline';
+  }, (e) => alert('लोकेशन की अनुमति दो: ' + e.message));
+};
+
+document.getElementById('stop').onclick = async () => {
+  navigator.geolocation.clearWatch(watchId);
+  await fetch('/api/share/' + shareId + '/stop', { method: 'POST' });
+  document.getElementById('status').textContent = 'शेयर बंद हो गया';
+};
+</script>
+</body>
+</html>
