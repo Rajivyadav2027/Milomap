@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>लाइव लोकेशन</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    body { margin: 0; font-family: sans-serif; }
+    #info { padding: 8px; background: #fff; }
+    #map { height: calc(100vh - 40px); }
+  </style>
+</head>
+<body>
+  <div id="info">लोड हो रहा है...</div>
+  <div id="map"></div>
+
+<script>
+const id = location.pathname.split('/').pop();
+const map = L.map('map').setView([25.0, 85.0], 13);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '© OpenStreetMap'
+}).addTo(map);
+
+let personMarker = null;
+let homeMarker = null;
+let routeLine = null;
+let first = true;
+
+async function refresh() {
+  const r = await fetch('/api/share/' + id);
+  if (!r.ok) {
+    document.getElementById('info').textContent = 'ये लिंक ख़त्म हो गया है';
+    return;
+  }
+  const d = await r.json();
+
+  if (!homeMarker) {
+    homeMarker = L.marker([d.home.lat, d.home.lng]).addTo(map).bindPopup('घर');
+  }
+  if (!d.pos) {
+    document.getElementById('info').textContent = 'लोकेशन का इंतज़ार...';
+    return;
+  }
+
+  const ll = [d.pos.lat, d.pos.lng];
+  if (!personMarker) personMarker = L.circleMarker(ll, { radius: 8, color: 'blue' }).addTo(map);
+  else personMarker.setLatLng(ll);
+
+  const url = 'https://router.project-osrm.org/route/v1/driving/' +
+    d.pos.lng + ',' + d.pos.lat + ';' + d.home.lng + ',' + d.home.lat +
+    '?overview=full&geometries=geojson';
+  const rr = await fetch(url);
+  const rd = await rr.json();
+  if (rd.routes && rd.routes[0]) {
+    const coords = rd.routes[0].geometry.coordinates.map(c => [c[1], c[0]]);
+    if (routeLine) map.removeLayer(routeLine);
+    routeLine = L.polyline(coords, { color: 'red' }).addTo(map);
+    const km = (rd.routes[0].distance / 1000).toFixed(1);
+    const min = Math.round(rd.routes[0].duration / 60);
+    document.getElementById('info').textContent = km + ' किमी दूर, लगभग ' + min + ' मिनट';
+    if (first) { map.fitBounds(routeLine.getBounds()); first = false; }
+  }
+}
+
+refresh();
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>
